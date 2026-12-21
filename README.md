@@ -4,9 +4,9 @@ Ein stromsparendes E-Ink-Display für den Flur, das die wichtigsten Werte einer
 Solaranlage mit SMA-Hybridwechselrichter zeigt: Erzeugung, Hausverbrauch, Netz,
 Speicher, Tageskurve, Tagessummen und Wetter.
 
-![Vorschau des Displays mit Beispieldaten](docs/bilder/vorschau.png)
+![Das fertige Solardashboard an der Wand](docs/bilder/dashboard.jpg)
 
-*Vorschau mit erfundenen Beispieldaten*
+*Mockup auf Basis eines echten Fotos, Displayinhalt mit erfundenen Beispieldaten*
 
 - **Lokal:** Der Raspberry Pi liest den Wechselrichter direkt im Heimnetz per Modbus TCP aus.
   Kein Server, kein Tablet, keine SMA-Cloud. Nur das Wetter kommt aus dem Internet.
@@ -43,6 +43,10 @@ systemd-Dienst. Bricht die Verbindung zum Wechselrichter ab, zeigt das Display u
 einen schwarzen Hinweisbalken.
 
 ### Angezeigte Werte
+
+![Vorschau des Displays mit Beispieldaten](docs/bilder/vorschau.png)
+
+*Vorschau mit erfundenen Beispieldaten*
 
 | Anzeige | Berechnung (Modbus-Register) |
 |---|---|
