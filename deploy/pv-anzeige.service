@@ -1,0 +1,20 @@
+# Vorlage: deploy/pi_setup.sh ersetzt __USER__, __DIR__ und __HOME__ beim Installieren.
+[Unit]
+Description=Solardashboard (SMA Modbus, PNG und E-Ink)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__USER__
+WorkingDirectory=__DIR__
+Environment=PYTHONUNBUFFERED=1
+# Waveshare-Library, siehe docs/RASPBERRY_PI_EINRICHTUNG.md
+Environment=WSEPD_LIB=__HOME__/e-Paper/RaspberryPi_JetsonNano/python/lib
+ExecStart=__DIR__/venv/bin/python3 __DIR__/run_display.py
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
