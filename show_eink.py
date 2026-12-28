@@ -13,6 +13,10 @@ Modus je nach ``DISPLAY_GRAY_LEVELS`` in ``pv_anzeige/config.py``:
 - Mindestens alle 30 Minuten (konfigurierbar): voller Refresh (``init`` +
   ``display``) gegen Ghosting.
 
+Nach jedem Update geht das Panel in den Ruhezustand (``sleep``). Bliebe die
+Hochspannung dauerhaft an, würde das Bild nach einigen Tagen ausbleichen; außerdem
+öffnet jedes ``init`` die SPI-Verbindung neu, die erst ``sleep`` wieder schließt.
+
 Voraussetzung auf dem Raspberry Pi: Waveshare-Python-Library im PYTHONPATH,
 z. B. Repo https://github.com/waveshare/e-Paper klonen und setzen::
 
@@ -59,6 +63,14 @@ def _prepend_waveshare_lib(explicit: str | None) -> None:
         "und setze WSEPD_LIB auf …/RaspberryPi_JetsonNano/python/lib "
         "oder lege den Ordner als ./e-Paper/.../lib ins Projekt."
     )
+
+
+def _panel_sleep(epd) -> None:
+    """Schaltet das Panel stromlos und schließt SPI; das Bild bleibt stehen."""
+    try:
+        epd.sleep()
+    except OSError as exc:
+        log.warning("sleep() fehlgeschlagen: %s", exc)
 
 
 def _load_epd_module(libdir: str | None):
@@ -136,7 +148,7 @@ def main() -> int:
 
     epd = epd7in5_V2.EPD()
     last_full_mono = 0.0
-    partial_ready = False
+    last_buf: bytearray | None = None
     last_mtime: float | None = None
 
     use_gray = DISPLAY_GRAY_LEVELS == 4
@@ -201,10 +213,11 @@ def main() -> int:
                     time.sleep(poll_sec)
                     continue
                 epd.display_4Gray(epd.getbuffer_4Gray(img.convert("L")))
-                partial_ready = False
             except OSError as exc:
                 log.exception("Display-Update fehlgeschlagen: %s", exc)
                 time.sleep(5.0)
+            finally:
+                _panel_sleep(epd)
             time.sleep(poll_sec)
             continue
 
@@ -216,7 +229,7 @@ def main() -> int:
 
         buf = epd.getbuffer(img)
         now = time.monotonic()
-        need_full = (now - last_full_mono) >= full_interval or last_full_mono == 0.0
+        need_full = (now - last_full_mono) >= full_interval or last_buf is None
 
         try:
             if need_full:
@@ -227,30 +240,30 @@ def main() -> int:
                     continue
                 epd.display(buf)
                 last_full_mono = now
-                partial_ready = False
             else:
-                if not partial_ready:
-                    log.debug("Partial-Modus (init_part)")
-                    if epd.init_part() != 0:
-                        log.error("epd.init_part() fehlgeschlagen")
-                        time.sleep(poll_sec)
-                        continue
-                    partial_ready = True
+                log.debug("Partial-Modus (init_part)")
+                if epd.init_part() != 0:
+                    log.error("epd.init_part() fehlgeschlagen")
+                    time.sleep(poll_sec)
+                    continue
+                # Der Bildspeicher ist nach dem Ruhezustand leer: vorheriges Bild wieder
+                # als „alt“ laden (invertiert, wie in epd.display()).
+                epd.send_command(0x10)
+                epd.send_data2(bytearray(b ^ 0xFF for b in last_buf))
                 epd.display_Partial(buf, 0, 0, epd.width, epd.height)
+            last_buf = buf
         except OSError as exc:
             log.exception("Display-Update fehlgeschlagen: %s", exc)
-            partial_ready = False
+            last_buf = None  # Bildinhalt unklar: nächstes Update als voller Refresh
             time.sleep(5.0)
             continue
+        finally:
+            _panel_sleep(epd)
 
         time.sleep(poll_sec)
 
-    log.info("Beenden — Display in Ruhezustand …")
-    try:
-        epd.init()
-        epd.sleep()
-    except OSError as exc:
-        log.warning("sleep() fehlgeschlagen: %s", exc)
+    # Das Panel schläft bereits seit dem letzten Update, nur noch die Pins freigeben
+    log.info("Beenden …")
     try:
         epd7in5_V2.epdconfig.module_exit(cleanup=True)  # type: ignore[attr-defined]
     except (OSError, AttributeError):
